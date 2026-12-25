@@ -177,7 +177,7 @@ function render() {
       done = a.length - open.length,
       top = open.filter((i) => i.pr === 1 || i.pr === 2).slice(0, 3);
     body =
-      `<div class="list"><div>${done} of ${a.length} done today<div class="bar"><i style="width:${a.length ? (done / a.length) * 100 : 0}%"></i></div></div><input id="q" placeholder="Add to today:  Call Ana @16:00 30m !2 #Personal" data-date="${T}">${sect("Priorities", top, T)}${sect(
+      `<div class="list"><div>${done} of ${a.length} done today<div class="bar"><i style="width:${a.length ? (done / a.length) * 100 : 0}%"></i></div></div><input id="q" data-date="${T}">${sect("Priorities", top, T)}${sect(
         "Also today",
         open.filter((i) => !top.includes(i)),
         T,
