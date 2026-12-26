@@ -9,6 +9,7 @@ const Store = (() => {
   let state,
     last,
     hist = [],
+    future = [],
     warning = "";
   function persist() {
     try {
@@ -22,9 +23,9 @@ const Store = (() => {
     let raw = null;
     try {
       raw = disk.read(KEY) ?? disk.read("freeflow-v1");
-      state = raw ? C.clean(JSON.parse(raw)) : C.sample(C.day(0));
+      state = C.clean(raw ? JSON.parse(raw) : { projects: [], items: [] });
     } catch {
-      state = { projects: [], items: [] };
+      state = C.clean({ projects: [], items: [] });
       warning = "Saved data could not be read.";
       try {
         if (raw)
@@ -34,17 +35,28 @@ const Store = (() => {
     }
     last = JSON.stringify(state);
     hist = [];
+    future = [];
     return state;
   }
   function commit() {
     hist.push(last);
+    future = [];
     if (hist.length > 50) hist.shift();
     last = JSON.stringify(state);
     return persist();
   }
   function undo() {
     if (!hist.length) return null;
+    future.push(last);
     last = hist.pop();
+    state = JSON.parse(last);
+    persist();
+    return state;
+  }
+  function redo() {
+    if (!future.length) return null;
+    hist.push(last);
+    last = future.pop();
     state = JSON.parse(last);
     persist();
     return state;
@@ -58,6 +70,7 @@ const Store = (() => {
     load,
     commit,
     undo,
+    redo,
     replace,
     export: () => JSON.stringify(state, null, 2),
     warning: () => warning,
