@@ -4,6 +4,17 @@ Notable changes to freeFlow are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- Subtasks with inline editing and progress.
+- Tags with colors, list filtering, search and quick capture.
+- Custom views with saved filters.
+- Redo.
+
+### Fixed
+
+- A first launch no longer reports that saved data could not be read.
+
 ## [0.0.1]
 
 ### Added

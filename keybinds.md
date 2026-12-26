@@ -10,17 +10,19 @@ Single-key shortcuts work when no dialog is open and you aren’t typing in a fi
 | `/`                      | Open search and command palette                                      |
 | `N`                      | New task                                                             |
 | `U`                      | Undo the last change                                                 |
+| `Shift` + `U`            | Redo                                                                 |
 | `?`                      | Show the shortcuts help                                              |
 
 ## Switch views
 
-| Key | View     |
-| --- | -------- |
-| `1` | Today    |
-| `2` | Inbox    |
-| `3` | Tasks    |
-| `4` | Calendar |
-| `5` | Projects |
+| Key     | View                   |
+| ------- | ---------------------- |
+| `1`     | Today                  |
+| `2`     | Inbox                  |
+| `3`     | Tasks                  |
+| `4`     | Calendar               |
+| `5`     | Projects               |
+| `6`–`9` | Custom views, in order |
 
 ## Task lists
 
@@ -30,7 +32,15 @@ Single-key shortcuts work when no dialog is open and you aren’t typing in a fi
 | `K`                     | Select the previous row                           |
 | `X`                     | Complete or reopen the selected task (not events) |
 | `E` or `Enter`          | Edit the selected item                            |
+| `S`                     | Add a subtask to the selected task                |
 | `Delete` or `Backspace` | Delete the selected item (`U` brings it back)     |
+
+## Subtasks
+
+| Key     | Action                                 |
+| ------- | -------------------------------------- |
+| `Enter` | Add the subtask, or finish renaming it |
+| `Esc`   | Leave the field without saving         |
 
 ## Calendar
 
@@ -63,10 +73,9 @@ These aren’t keybindings, but you can type them in the quick capture box.
 
 | Token               | Meaning                                                  |
 | ------------------- | -------------------------------------------------------- |
-| `@14:00`            | Start time (today, unless you give a date)               |
-| `45m`               | Duration in minutes                                      |
+| `@HH:MM`            | Start time (today, unless you give a date)               |
+| `<number>m`         | Duration in minutes                                      |
 | `!1`, `!2`, `!3`    | Priority: high, medium, low                              |
 | `#project`          | Project, matched by the start of its name without spaces |
+| `@tag`              | Tag, starting with a letter; created if it doesn’t exist |
 | `today`, `tomorrow` | Date                                                     |
-
-Example: `Call Ana tomorrow @16:00 30m !2 #Personal`

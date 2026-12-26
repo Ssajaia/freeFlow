@@ -6,8 +6,16 @@ Local-first planner and time blocker. Open `index.html` in a modern browser. No 
 
 - `js/core.js`: data rules (recurrence, scheduling, quick capture, validation), no DOM
 - `js/store.js`: persistence, undo, export
-- `js/ui.js`, `style.css`: interface
+- `js/ui.js`: main interface, shortcuts and dialogs
+- `js/subtasks-ui.js`, `js/tags-ui.js`, `js/views-ui.js`: feature interfaces
+- `style.css`: appearance
 - `test.js`: `node test.js`
+
+## Organization
+
+- **Subtasks:** one level, stored inside the parent task. They are deleted and restored with it. Completing the parent leaves them unchanged. On repeating tasks, completion is tracked per occurrence.
+- **Tags:** single words, unique regardless of case, independent of projects. Tasks only.
+- **Custom views:** saved filters. Options within a group match any of them; groups are combined. Deleting a project or tag removes it from views, which can widen their results.
 
 ## Your data
 
