@@ -39,6 +39,13 @@ function save(m) {
       : "Not saved: browser storage failed. Export your data now.",
   );
 }
+function redo() {
+  const s = Store.redo();
+  if (!s) return toast("Nothing to redo");
+  S = s;
+  render();
+  toast("Redone");
+}
 function undo() {
   const s = Store.undo();
   if (!s) return toast("Nothing to undo");
@@ -87,7 +94,7 @@ function upload() {
 function wipe() {
   {
     dlg.innerHTML =
-      '<p>Erase every task, event and project? Export first if you want a copy.</p><p style="margin-top:12px"><button class="p" data-a="erase">Erase all data</button> <button data-a="close">Cancel</button></p>';
+      '<p>Erase every task, event, project, tag and view? Export first if you want a copy.</p><p style="margin-top:12px"><button class="p" data-a="erase">Erase all data</button> <button data-a="close">Cancel</button></p>';
     dlg.showModal();
   }
 }
@@ -95,7 +102,7 @@ function row(i, d = nextD(i)) {
   const p = proj(i.project),
     ev = i.type === "event",
     done = !ev && isDone(i, d);
-  return `<div class="row ${done ? "done" : ""} ${sel === i.id ? "sel" : ""}" draggable="true" data-id="${i.id}" data-d="${d}">${ev ? '<span class="ck p2" style="flex:none">◆</span>' : `<button class="ck p${i.pr}" data-a="done" aria-label="Toggle complete">${done ? "✓" : ""}</button>`}<span><span class="nm">${esc(i.title)}</span><small>${[ev ? "Event" : i.pr ? `<b class="p${i.pr}">P${i.pr}</b>` : "", d ? (d < T && !done ? '<b class="p1">Overdue</b> ' : "") + fmt(d) + " " + hm(i.start) : "", i.repeat ? "↻ " + i.repeat : "", p ? `<span style="color:${p.color}">#${esc(p.name)}</span>` : ""].filter(Boolean).join(" &nbsp; ")}</small></span><span class="act">${d !== T ? '<button data-a="today">Today</button>' : ""}<button data-a="edit">Edit</button><button data-a="del">Delete</button></span></div>`;
+  return `<div class="task"><div class="row ${done ? "done" : ""} ${sel === i.id ? "sel" : ""}" draggable="true" data-id="${i.id}" data-d="${d}">${ev ? '<span class="ck p2" style="flex:none">◆</span>' : `<button class="ck p${i.pr}" data-a="done" aria-label="Toggle complete">${done ? "✓" : ""}</button>`}<span><span class="nm">${esc(i.title)}</span><small>${[ev ? "Event" : i.pr ? `<b class="p${i.pr}">P${i.pr}</b>` : "", d ? (d < T && !done ? '<b class="p1">Overdue</b> ' : "") + fmt(d) + " " + hm(i.start) : "", i.repeat ? "↻ " + i.repeat : "", p ? `<span style="color:${p.color}">#${esc(p.name)}</span>` : "", ev ? "" : tagChips(i), ev ? "" : subToggle(i, d)].filter(Boolean).join(" &nbsp; ")}</small></span><span class="act">${d !== T ? '<button data-a="today">Today</button>' : ""}${ev ? "" : '<button data-a="addsub">Add subtask</button>'}<button data-a="edit">Edit</button><button data-a="del">Delete</button></span></div>${ev ? "" : subList(i, d)}</div>`;
 }
 const sect = (n, a, d) =>
   a.length
@@ -145,6 +152,10 @@ function render() {
     e.scrollTop,
     e.scrollLeft,
   ]);
+  const focus = focusKey();
+  pruneFilters();
+  const view = S.views.find((v) => "view:" + v.id === V);
+  if (!view && !views[V]) V = "today";
   const tasks = S.items.filter((i) => i.type === "task"),
     inbox = tasks.filter((i) => !i.date && !i.done);
   $("#nav").innerHTML =
@@ -155,6 +166,7 @@ function render() {
           `<button class="${V === k ? "on" : ""}" data-a="go" data-v="${k}" title="Press ${n + 1}">${v}${k === "inbox" ? `<span>${inbox.length}</span>` : ""}</button>`,
       )
       .join("") +
+    viewNav() +
     "<small>Projects</small>" +
     S.projects
       .map(
@@ -166,7 +178,9 @@ function render() {
   let h =
       V === "today"
         ? fmt(T, { weekday: "long", month: "long", day: "numeric" })
-        : views[V],
+        : view
+          ? esc(view.name)
+          : views[V],
     tools = "",
     body;
   if (V === "today") {
@@ -201,9 +215,13 @@ function render() {
         a.filter((i) => isDone(i, T)),
         T,
       )}</div>` + calendar([T], "rail");
-  } else if (V === "inbox")
-    body = `<div class="list"><input id="q" placeholder="Capture anything, then press Enter">${inbox.map((i) => row(i)).join("") || "<p>Inbox zero. Press N to capture something.</p>"}</div>`;
-  else if (V === "tasks") {
+  } else if (view) {
+    tools = `<button data-a="editview" data-v="${view.id}">Edit view</button><button data-a="delview" data-v="${view.id}">Delete view</button>`;
+    body = viewBody(view);
+  } else if (V === "inbox") {
+    const shownTasks = inbox.filter((i) => Core.hasTags(i, tagSel, tagMode));
+    body = `<div class="list">${tagBar()}<input id="q" placeholder="Capture anything, then press Enter">${shownTasks.map((i) => row(i)).join("") || (inbox.length ? "<p>No tasks match this filter.</p>" : "<p>Inbox zero. Press N to capture something.</p>")}</div>`;
+  } else if (V === "tasks") {
     tools =
       ["open", "done", "all"]
         .map(
@@ -215,10 +233,11 @@ function render() {
     const a = tasks.filter(
       (i) =>
         (!F || i.project === F) &&
+        Core.hasTags(i, tagSel, tagMode) &&
         (filt === "all" ||
           (filt === "done") === (i.repeat ? i.doneDates.includes(T) : i.done)),
     );
-    body = `<div class="list">${a.map((i) => row(i, filt === "done" && i.repeat ? T : nextD(i))).join("") || "<p>No tasks match this filter.</p>"}</div>`;
+    body = `<div class="list">${tagBar()}${a.map((i) => row(i, filt === "done" && i.repeat ? T : nextD(i))).join("") || "<p>No tasks match this filter.</p>"}</div>`;
   } else if (V === "calendar") {
     tools =
       `<button data-a="nav" data-v="-1" aria-label="Previous">‹</button><button data-a="now">Today</button><button data-a="nav" data-v="1" aria-label="Next">›</button>` +
@@ -233,7 +252,7 @@ function render() {
       span === 7 ? day(-((new Date(D + "T12:00").getDay() + 6) % 7), D) : D;
     h = fmt(s, { month: "long", year: "numeric" });
     body = calendar(Array.from({ length: span }, (_, n) => day(n, s)));
-  } else {
+  } else if (V === "projects") {
     tools = '<button data-a="newproj">New project</button>';
     body =
       '<div class="list">' +
@@ -255,6 +274,7 @@ function render() {
     else if (e.matches(".cal")) e.scrollTop = 336;
   });
   shown = V;
+  restoreFocus(focus);
 }
 const dlg = $("#dlg");
 function edit(id, preset = {}) {
@@ -287,13 +307,14 @@ function edit(id, preset = {}) {
       ["weekly", "Weekly"],
     ],
     i.repeat,
-  )}</select></label><button class="p">Save</button><button type="button" data-a="close">Cancel</button>${i.repeat && preset.on ? '<button type="button" class="w" id="skip">Skip only this occurrence</button>' : ""}</form>`;
+  )}</select></label>${detailFields(i, preset.on || (i.repeat ? nextD(i) : i.date))}<button class="p">Save</button><button type="button" data-a="close">Cancel</button>${i.repeat && preset.on ? '<button type="button" class="w" id="skip">Skip only this occurrence</button>' : ""}</form>`;
   if ($("#skip"))
     $("#skip").onclick = () => {
       i.skip.push(preset.on);
       dlg.close();
       save("Occurrence skipped");
     };
+  const details = bindDetails(i, preset.on || (i.repeat ? nextD(i) : i.date));
   dlg.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -309,14 +330,20 @@ function edit(id, preset = {}) {
     if (!f.date && (f.start != null || f.repeat || f.type === "event"))
       f.date = T;
     Object.assign(i, f);
+    details(i);
     if (!get(i.id)) S.items.push(i);
     dlg.close();
     save("Saved");
   };
   dlg.showModal();
 }
+function go(v) {
+  V = v;
+  sel = "";
+  render();
+}
 function capture(text, date) {
-  const i = parse(text, S.projects, T, date);
+  const i = parse(text, S.projects, T, date, S.tags);
   if (i) {
     S.items.push(i);
     save("Added");
@@ -339,6 +366,10 @@ function palette() {
       },
     ]),
     ["Undo last change", undo],
+    ["Redo", redo],
+    ["New view", () => viewForm()],
+    ["Manage tags", tagForm],
+    ...S.views.map((v) => ["Go to " + v.name, () => go("view:" + v.id)]),
     ["Export data", download],
     ["Import data", upload],
     ["Erase all data", wipe],
@@ -349,7 +380,7 @@ function palette() {
       const q = c.value.toLowerCase();
       hits = [
         ...cmds,
-        ...S.items.map((i) => [i.title, () => edit(i.id), i.desc]),
+        ...S.items.map((i) => [i.title, () => edit(i.id), searchText(i)]),
       ]
         .filter((x) => (x[0] + " " + (x[2] || "")).toLowerCase().includes(q))
         .slice(0, 10);
@@ -392,7 +423,7 @@ function palette() {
 }
 function help() {
   dlg.innerHTML =
-    '<h1>Keyboard shortcuts</h1><p style="white-space:pre-line;margin:12px 0">N: new task\nCtrl/⌘ K or /: search and commands\n1 to 5: switch view\nJ / K: select next or previous\nX: complete selected\nE or Enter: edit selected\nDelete: remove selected\nU: undo\n\nQuick capture understands @14:00, 45m, !1, #project, today, tomorrow.\nDrag tasks onto the calendar to block time.</p><button data-a="close">Close</button>';
+    '<h1>Keyboard shortcuts</h1><p style="white-space:pre-line;margin:12px 0">N: new task\nCtrl/⌘ K or /: search and commands\n1 to 5: switch view\n6 to 9: custom views\nJ / K: select next or previous\nX: complete selected\nS: add subtask to selected\nE or Enter: edit selected\nDelete: remove selected\nU: undo\nShift U: redo\n\nQuick capture understands @HH:MM (time), a number followed by m (minutes), !1 to !3 (priority), #project, @tag, today, tomorrow.\nDrag tasks onto the calendar to block time.</p><button data-a="close">Close</button>';
   dlg.showModal();
 }
 function projForm(id) {
@@ -444,6 +475,8 @@ document.addEventListener("click", (e) => {
     erase: () => {
       S.items = [];
       S.projects = [];
+      S.tags = [];
+      S.views = [];
       F = "";
       dlg.close();
       save("All data erased");
@@ -461,14 +494,26 @@ document.addEventListener("click", (e) => {
       S.items.forEach((i) => {
         if (i.project === v) i.project = "";
       });
+      S.views.forEach((w) => {
+        w.filter.projects = w.filter.projects.filter((p) => p !== v);
+      });
       if (F === v) F = "";
       save("Project deleted, tasks kept");
     },
-    go: () => {
-      V = v;
-      sel = "";
+    go: () => go(v),
+    ...subActions(b),
+    addsub: () => openSubs(id, it.dataset.d),
+    subs: () => toggleSubs(id),
+    tag: () => toggleTag(v),
+    tagmode: () => {
+      tagMode = tagMode === "any" ? "all" : "any";
       render();
     },
+    tags: tagForm,
+    deltag: () => delTag(v),
+    newview: () => viewForm(),
+    editview: () => viewForm(v),
+    delview: () => delView(v),
     proj: () => {
       F = v;
       V = "tasks";
@@ -539,7 +584,9 @@ document.addEventListener("keydown", (e) => {
     (e.key === "Enter" && e.target.tagName === "BUTTON")
   )
     return;
+  if (e.target.closest(".subs")) return;
   const k = e.key.toLowerCase(),
+    order = [...Object.keys(views), ...S.views.map((v) => "view:" + v.id)],
     rows = [...document.querySelectorAll(".row")],
     r = rows.find((r) => r.dataset.id === sel);
   if (k === "n") {
@@ -549,12 +596,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     palette();
   } else if (k === "?") help();
-  else if (k === "u") undo();
-  else if (Object.keys(views)[k - 1]) {
-    V = Object.keys(views)[k - 1];
-    sel = "";
-    render();
-  } else if ((k === "j" || k === "k") && rows.length) {
+  else if (k === "u") e.shiftKey ? redo() : undo();
+  else if (/^[1-9]$/.test(k) && order[k - 1]) go(order[k - 1]);
+  else if ((k === "j" || k === "k") && rows.length) {
     const x = rows.indexOf(r);
     sel =
       rows[x < 0 ? 0 : (x + (k === "j" ? 1 : -1) + rows.length) % rows.length]
@@ -566,7 +610,10 @@ document.addEventListener("keydown", (e) => {
     edit(e.target.dataset.id);
   } else if (r) {
     if (k === "x") toggle(sel, r.dataset.d);
-    else if (k === "e" || k === "enter") {
+    else if (k === "s") {
+      e.preventDefault();
+      if (get(sel).type === "task") openSubs(sel, r.dataset.d);
+    } else if (k === "e" || k === "enter") {
       e.preventDefault();
       edit(sel);
     } else if (k === "delete" || k === "backspace") del(sel);
@@ -616,7 +663,7 @@ setInterval(() => {
   if (
     !dlg.open &&
     !resized &&
-    !/INPUT|SELECT/.test(document.activeElement.tagName)
+    !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)
   )
     render();
 }, 60000);
